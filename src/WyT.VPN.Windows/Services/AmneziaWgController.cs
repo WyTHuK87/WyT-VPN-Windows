@@ -88,11 +88,10 @@ public sealed class AmneziaWgController
         if (!File.Exists(profile.ConfigPath))
             throw new FileNotFoundException("Файл выбранного профиля не найден.", profile.ConfigPath);
 
-        if (await GetStateAsync(profile, cancellationToken) == TunnelState.Connected)
-            return;
-
         // Only one tunnel may be active: remove every other AmneziaWG tunnel first.
         await DisconnectOtherTunnelsAsync(profile.Name, cancellationToken);
+        if (await GetStateAsync(profile, cancellationToken) == TunnelState.Connected)
+            return;
         await RunElevatedAsync("/installtunnelservice \"" + profile.ConfigPath + "\"", cancellationToken);
 
         for (var i = 0; i < 30; i++)
