@@ -34,6 +34,8 @@ jobs:
           go build -trimpath -ldflags="-H windowsgui -s -w" -o ../src/WyT.VPN.Windows/engine/amneziawg.exe .
           Pop-Location
           Invoke-WebRequest -Uri https://www.wintun.net/builds/wintun-0.14.1.zip -OutFile wintun.zip
+          $wintunHash = (Get-FileHash wintun.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($wintunHash -ne '07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51') { throw 'Wintun archive SHA-256 verification failed' }
           Expand-Archive -Path wintun.zip -DestinationPath wintun -Force
           $wintunDll = Get-ChildItem wintun -Recurse -Filter wintun.dll | Where-Object { $_.FullName -match '[\\/]amd64[\\/]' } | Select-Object -First 1
           if (-not $wintunDll) { throw 'amd64 wintun.dll not found in official Wintun archive' }
