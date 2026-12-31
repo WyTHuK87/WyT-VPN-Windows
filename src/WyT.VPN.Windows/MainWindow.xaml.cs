@@ -25,6 +25,9 @@ public partial class MainWindow : Window
     private bool _operationInProgress;
     private bool _pollInProgress;
     private bool _allowExit;
+    private bool _hasTrafficSample;
+    private string? _activeTunnelName;
+    private string? _trackedSessionProfile;
     private long _lastRx;
     private long _lastTx;
     private DateTime _lastSample;
@@ -65,7 +68,6 @@ public partial class MainWindow : Window
         _profiles.Clear();
         foreach (var profile in _profileStore.GetProfiles()) _profiles.Add(profile);
         ProfilesList.SelectedItem = _profiles.FirstOrDefault(p => p.Name == selectedName) ?? _profiles.FirstOrDefault();
-        UpdateButton(TunnelState.Disconnected);
         _ = RefreshStatusAsync();
     }
 
@@ -75,50 +77,80 @@ public partial class MainWindow : Window
         _pollInProgress = true;
         try
         {
-            var profile = SelectedProfile;
-            var state = await _controller.GetStateAsync(profile);
+            var state = await _controller.GetStateAsync(SelectedProfile);
             if (state == TunnelState.MissingEngine)
             {
+                _activeTunnelName = null;
+                ResetSession();
                 ConnectionStatus.Text = "Движок не найден";
                 StatusDot.Fill = WpfBrushes.IndianRed;
-                ConnectionDetails.Text = "Проверьте bin\\engine";
-            }
-            else if (state == TunnelState.Connected)
-            {
-                ConnectionStatus.Text = "Подключено";
-                StatusDot.Fill = WpfBrushes.LimeGreen;
-                ConnectionDetails.Text = profile?.Name ?? "Активный профиль";
-                _sessionClock.Start();
-                SessionTime.Text = _sessionClock.Elapsed.ToString(@"hh\:mm\:ss");
-                try
-                {
-                    var transfer = await _controller.GetTransferStatsAsync(profile!, CancellationToken.None);
-                    var now = DateTime.UtcNow;
-                    var elapsed = _lastSample == default ? 1 : Math.Max(0.1, (now - _lastSample).TotalSeconds);
-                    DownloadSpeed.Text = "↓  " + FormatRate(Math.Max(0, transfer.Rx - _lastRx) / elapsed);
-                    UploadSpeed.Text = "↑  " + FormatRate(Math.Max(0, transfer.Tx - _lastTx) / elapsed);
-                    DownloadedTotal.Text = "Всего: " + FormatBytes(transfer.Rx);
-                    UploadedTotal.Text = "Всего: " + FormatBytes(transfer.Tx);
-                    _lastRx = transfer.Rx; _lastTx = transfer.Tx; _lastSample = now;
-                }
-                catch
-                {
-                    DownloadSpeed.Text = "↓  —";
-                    UploadSpeed.Text = "↑  —";
-                    DownloadedTotal.Text = "Статистика недоступна";
-                    UploadedTotal.Text = string.Empty;
-                }
+                ConnectionDetails.Text = "Проверьте папку bin\\engine";
+                ResetTrafficDisplay();
             }
             else
             {
-                ConnectionStatus.Text = "Отключено";
-                StatusDot.Fill = new SolidColorBrush(WpfColor.FromRgb(120, 136, 154));
-                ConnectionDetails.Text = profile is null ? "Импортируйте профиль .conf" : profile.Name;
-                _sessionClock.Reset(); _lastRx = 0; _lastTx = 0; _lastSample = DateTime.UtcNow;
-                DownloadSpeed.Text = "↓  0 Б/с"; UploadSpeed.Text = "↑  0 Б/с";
-                DownloadedTotal.Text = "Всего: 0 Б"; UploadedTotal.Text = "Всего: 0 Б";
-                SessionTime.Text = "00:00:00";
+                _activeTunnelName = await _controller.GetActiveTunnelNameAsync();
+                if (_activeTunnelName is not null)
+                {
+                    if (!string.Equals(_trackedSessionProfile, _activeTunnelName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _sessionClock.Reset();
+                        _sessionClock.Start();
+                        _trackedSessionProfile = _activeTunnelName;
+                        ResetTrafficCounters();
+                    }
+
+                    ConnectionStatus.Text = "Подключено";
+                    StatusDot.Fill = WpfBrushes.LimeGreen;
+                    ConnectionDetails.Text = "Активный профиль: " + _activeTunnelName;
+                    SessionTime.Text = _sessionClock.Elapsed.ToString(@"hh\:mm\:ss");
+
+                    var activeProfile = _profiles.FirstOrDefault(p =>
+                        string.Equals(p.Name, _activeTunnelName, StringComparison.OrdinalIgnoreCase));
+                    if (activeProfile is not null)
+                    {
+                        try
+                        {
+                            var transfer = await _controller.GetTransferStatsAsync(activeProfile, CancellationToken.None);
+                            var now = DateTime.UtcNow;
+                            var elapsed = _lastSample == default ? 0 : Math.Max(0.1, (now - _lastSample).TotalSeconds);
+                            var rxRate = _hasTrafficSample ? Math.Max(0, transfer.Rx - _lastRx) / elapsed : 0;
+                            var txRate = _hasTrafficSample ? Math.Max(0, transfer.Tx - _lastTx) / elapsed : 0;
+                            DownloadSpeed.Text = "↓  " + FormatRate(rxRate);
+                            UploadSpeed.Text = "↑  " + FormatRate(txRate);
+                            DownloadedTotal.Text = "Всего: " + FormatBytes(transfer.Rx);
+                            UploadedTotal.Text = "Всего: " + FormatBytes(transfer.Tx);
+                            _lastRx = transfer.Rx;
+                            _lastTx = transfer.Tx;
+                            _lastSample = now;
+                            _hasTrafficSample = true;
+                        }
+                        catch
+                        {
+                            DownloadSpeed.Text = "↓  —";
+                            UploadSpeed.Text = "↑  —";
+                            DownloadedTotal.Text = "Статистика недоступна";
+                            UploadedTotal.Text = string.Empty;
+                        }
+                    }
+                    else
+                    {
+                        DownloadSpeed.Text = "↓  —";
+                        UploadSpeed.Text = "↑  —";
+                        DownloadedTotal.Text = "Интерфейс не найден";
+                        UploadedTotal.Text = string.Empty;
+                    }
+                }
+                else
+                {
+                    ResetSession();
+                    ConnectionStatus.Text = "Отключено";
+                    StatusDot.Fill = new SolidColorBrush(WpfColor.FromRgb(120, 136, 154));
+                    ConnectionDetails.Text = SelectedProfile is null ? "Импортируйте профиль .conf" : SelectedProfile.Name;
+                    ResetTrafficDisplay();
+                }
             }
+
             UpdateButton(state);
         }
         catch (Exception ex)
@@ -128,6 +160,30 @@ public partial class MainWindow : Window
             StatusDot.Fill = WpfBrushes.IndianRed;
         }
         finally { _pollInProgress = false; }
+    }
+
+    private void ResetSession()
+    {
+        _sessionClock.Reset();
+        _trackedSessionProfile = null;
+        SessionTime.Text = "00:00:00";
+    }
+
+    private void ResetTrafficCounters()
+    {
+        _lastRx = 0;
+        _lastTx = 0;
+        _lastSample = default;
+        _hasTrafficSample = false;
+    }
+
+    private void ResetTrafficDisplay()
+    {
+        ResetTrafficCounters();
+        DownloadSpeed.Text = "↓  0 Б/с";
+        UploadSpeed.Text = "↑  0 Б/с";
+        DownloadedTotal.Text = "Всего: 0 Б";
+        UploadedTotal.Text = "Всего: 0 Б";
     }
 
     private static string FormatBytes(double value)
@@ -142,37 +198,48 @@ public partial class MainWindow : Window
 
     private void UpdateButton(TunnelState state)
     {
-        ToggleConnectionButton.Content = state == TunnelState.Connected ? "Отключить" : "Подключить";
+        var selectedIsActive = SelectedProfile is not null &&
+            string.Equals(SelectedProfile.Name, _activeTunnelName, StringComparison.OrdinalIgnoreCase);
+        ToggleConnectionButton.Content = selectedIsActive ? "Отключить" : "Подключить";
         ToggleConnectionButton.IsEnabled = !_operationInProgress && _controller.EngineAvailable && SelectedProfile is not null;
     }
 
     private async void ToggleConnection_Click(object sender, RoutedEventArgs e)
     {
         if (SelectedProfile is not { } profile || _operationInProgress) return;
-        _operationInProgress = true; ToggleConnectionButton.IsEnabled = false;
+        _operationInProgress = true;
+        ToggleConnectionButton.IsEnabled = false;
         try
         {
-            var state = await _controller.GetStateAsync(profile);
-            if (state == TunnelState.Connected)
+            var activeName = await _controller.GetActiveTunnelNameAsync();
+            if (string.Equals(activeName, profile.Name, StringComparison.OrdinalIgnoreCase))
             {
                 ConnectionStatus.Text = "Отключение...";
                 await _controller.DisconnectAsync(profile);
-                _sessionClock.Reset();
+                ResetSession();
+                ResetTrafficDisplay();
             }
             else
             {
-                ConnectionStatus.Text = "Подключение...";
+                ConnectionStatus.Text = activeName is null ? "Подключение..." : "Переключение профиля...";
+                ResetSession();
+                ResetTrafficDisplay();
                 await _controller.ConnectAsync(profile);
-                _sessionClock.Restart();
-                _lastRx = 0; _lastTx = 0; _lastSample = DateTime.UtcNow;
             }
         }
         catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
             WpfMessageBox.Show("Запрос прав администратора был отменён.", "WyT-VPN", MessageBoxButton.OK, MessageBoxImage.Information);
         }
-        catch (Exception ex) { WpfMessageBox.Show(ex.Message, "WyT-VPN", MessageBoxButton.OK, MessageBoxImage.Error); }
-        finally { _operationInProgress = false; await RefreshStatusAsync(); }
+        catch (Exception ex)
+        {
+            WpfMessageBox.Show(ex.Message, "WyT-VPN", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            _operationInProgress = false;
+            await RefreshStatusAsync();
+        }
     }
 
     private void ImportProfile_Click(object sender, RoutedEventArgs e)
@@ -183,7 +250,7 @@ public partial class MainWindow : Window
         foreach (var file in dialog.FileNames)
         {
             try { lastImported = _profileStore.Import(file).Name; }
-            catch (Exception ex) { WpfMessageBox.Show($"Не удалось импортировать {System.IO.Path.GetFileName(file)}:\\n{ex.Message}", "WyT-VPN", MessageBoxButton.OK, MessageBoxImage.Warning); }
+            catch (Exception ex) { WpfMessageBox.Show($"Не удалось импортировать {System.IO.Path.GetFileName(file)}:\n{ex.Message}", "WyT-VPN", MessageBoxButton.OK, MessageBoxImage.Warning); }
         }
         ReloadProfiles(lastImported);
     }
@@ -224,6 +291,7 @@ public partial class MainWindow : Window
 
     private void HideToTray() { Hide(); _trayIcon.ShowBalloonTip(1200, "WyT-VPN", "Программа продолжает работать в фоновом режиме.", Forms.ToolTipIcon.Info); }
     private void RestoreFromTray() { Show(); WindowState = WindowState.Normal; Activate(); }
+
     private async void ExitApplication()
     {
         if (_operationInProgress) return;
