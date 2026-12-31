@@ -7,6 +7,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>WyT-VPN</AssemblyName>
+    <ApplicationIcon>Assets\WyT-VPN.ico</ApplicationIcon>
     <RootNamespace>WyT.VPN.Windows</RootNamespace>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
@@ -15,6 +16,9 @@
     <DebugSymbols>false</DebugSymbols>
     <SatelliteResourceLanguages>ru</SatelliteResourceLanguages>
   </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets\WyT-VPN.ico" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.0" />
     <Content Include="engine/**/*"
