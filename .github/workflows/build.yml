@@ -37,7 +37,7 @@ jobs:
           $wintunHash = (Get-FileHash wintun.zip -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($wintunHash -ne '07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51') { throw 'Wintun archive SHA-256 verification failed' }
           Expand-Archive -Path wintun.zip -DestinationPath wintun -Force
-          $wintunDll = Get-ChildItem wintun -Recurse -Filter wintun.dll | Where-Object { $_.FullName -match '[\\/]amd64[\\/]' } | Select-Object -First 1
+          $wintunDll = Get-ChildItem wintun -Recurse -Filter wintun.dll | Where-Object { $_.FullName -match '[\/]amd64[\/]' } | Select-Object -First 1
           if (-not $wintunDll) { throw 'amd64 wintun.dll not found in official Wintun archive' }
           Copy-Item $wintunDll.FullName src/WyT.VPN.Windows/engine/wintun.dll
           Copy-Item engine-src/COPYING src/WyT.VPN.Windows/engine/AMNEZIAWG-LICENSE.txt
@@ -54,8 +54,18 @@ jobs:
       - name: Build
         run: dotnet build src/WyT.VPN.Windows/WyT.VPN.Windows.csproj --configuration Release --no-restore
 
-      - name: Publish portable Windows x64 app
-        run: dotnet publish src/WyT.VPN.Windows/WyT.VPN.Windows.csproj --configuration Release --runtime win-x64 --self-contained true --output artifacts/WyT-VPN-Windows
+      - name: Publish portable single-file Windows x64 app
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet publish src/WyT.VPN.Windows/WyT.VPN.Windows.csproj --configuration Release --runtime win-x64 --self-contained true --output artifacts/WyT-VPN-Windows
+          $exe = Join-Path (Resolve-Path artifacts/WyT-VPN-Windows) 'WyT-VPN.exe'
+          if (-not (Test-Path $exe)) { throw 'Single-file WyT-VPN.exe was not produced' }
+          if (-not (Test-Path 'artifacts/WyT-VPN-Windows/bin/engine/amneziawg.exe')) { throw 'AmneziaWG engine is missing from bin/engine' }
+          if (-not (Test-Path 'artifacts/WyT-VPN-Windows/bin/engine/wintun.dll')) { throw 'Wintun DLL is missing from bin/engine' }
+          $unexpected = Get-ChildItem artifacts/WyT-VPN-Windows -File | Where-Object { $_.Name -ne 'WyT-VPN.exe' }
+          if ($unexpected) { throw 'Found support files outside the bin folder' }
+          Get-ChildItem artifacts/WyT-VPN-Windows -Recurse | Select-Object FullName
 
       - name: Upload Windows app
         uses: actions/upload-artifact@v4
