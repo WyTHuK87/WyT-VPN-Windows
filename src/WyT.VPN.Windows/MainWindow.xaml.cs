@@ -199,25 +199,21 @@ public partial class MainWindow : Window
 
     private static string NormalizeWarpConfig(string config)
     {
-        var lines = config.Replace("\\r\\n", "\\n").Replace('\\r', '\\n').Split('\\n').ToList();
+        var lines = config.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n').ToList();
         var inInterface = false;
         var interfaceFound = false;
         var dnsFound = false;
         var mtuFound = false;
-        var insertAt = -1;
 
         for (var i = 0; i < lines.Count; i++)
         {
             var trimmed = lines[i].Trim();
             if (trimmed.StartsWith("[") && trimmed.EndsWith("]"))
             {
-                if (inInterface && !dnsFound && !mtuFound)
-                    insertAt = i;
                 inInterface = trimmed.Equals("[Interface]", StringComparison.OrdinalIgnoreCase);
                 if (inInterface)
                 {
                     interfaceFound = true;
-                    insertAt = i + 1;
                 }
                 continue;
             }
