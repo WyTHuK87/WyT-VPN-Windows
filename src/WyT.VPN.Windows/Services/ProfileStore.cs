@@ -1,24 +1,16 @@
-using System.Security.AccessControl;
-using System.Security.Principal;
 using WyT.VPN.Windows.Models;
 
 namespace WyT.VPN.Windows.Services;
 
 public sealed class ProfileStore
 {
-    private readonly string _directory;
-
-    public ProfileStore()
-    {
-        _directory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
-            "WyT-VPN", "Profiles");
-        EnsureSecureDirectory();
-    }
+    private readonly string _directory = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "WyT-VPN", "Profiles");
 
     public IReadOnlyList<VpnProfile> GetProfiles()
     {
-        EnsureSecureDirectory();
+        EnsureDirectory();
         return Directory.EnumerateFiles(_directory, "*.conf")
             .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
             .Select(path => new VpnProfile(Path.GetFileNameWithoutExtension(path), path))
@@ -33,9 +25,9 @@ public sealed class ProfileStore
         var text = File.ReadAllText(sourcePath);
         if (!text.Contains("[Interface]", StringComparison.OrdinalIgnoreCase) ||
             !text.Contains("[Peer]", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("Это не похоже на конфигурацию AmneziaWG/WireGuard: отсутствуют секции [Interface] или [Peer].");
+            throw new InvalidDataException("Это не похоже на конфигурацию AmneziaWG: отсутствуют секции [Interface] или [Peer].");
 
-        EnsureSecureDirectory();
+        EnsureDirectory();
         var name = MakeSafeName(Path.GetFileNameWithoutExtension(sourcePath));
         var target = Path.Combine(_directory, name + ".conf");
         var suffix = 2;
@@ -56,27 +48,7 @@ public sealed class ProfileStore
             File.Delete(fullPath);
     }
 
-    private void EnsureSecureDirectory()
-    {
-        Directory.CreateDirectory(_directory);
-        var security = new DirectorySecurity();
-        security.SetAccessRuleProtection(true, false);
-        security.AddAccessRule(new FileSystemAccessRule(
-            new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
-            FileSystemRights.FullControl, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
-            PropagationFlags.None, AccessControlType.Allow));
-        security.AddAccessRule(new FileSystemAccessRule(
-            new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
-            FileSystemRights.FullControl, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
-            PropagationFlags.None, AccessControlType.Allow));
-        var currentUser = WindowsIdentity.GetCurrent().User
-            ?? throw new InvalidOperationException("Не удалось определить текущего пользователя Windows.");
-        security.AddAccessRule(new FileSystemAccessRule(
-            currentUser, FileSystemRights.Modify | FileSystemRights.ReadAndExecute | FileSystemRights.Synchronize,
-            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
-            PropagationFlags.None, AccessControlType.Allow));
-        new DirectoryInfo(_directory).SetAccessControl(security);
-    }
+    private void EnsureDirectory() => Directory.CreateDirectory(_directory);
 
     private static string MakeSafeName(string value)
     {
