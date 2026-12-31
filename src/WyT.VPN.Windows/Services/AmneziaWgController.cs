@@ -93,7 +93,7 @@ public sealed class AmneziaWgController
 
         // Only one tunnel may be active: remove every other AmneziaWG tunnel first.
         await DisconnectOtherTunnelsAsync(profile.Name, cancellationToken);
-        await RunElevatedAsync($"/installtunnelservice "{profile.ConfigPath}"", cancellationToken);
+        await RunElevatedAsync("/installtunnelservice \"" + profile.ConfigPath + "\"", cancellationToken);
 
         for (var i = 0; i < 30; i++)
         {
@@ -163,7 +163,7 @@ public sealed class AmneziaWgController
     {
         try
         {
-            await RunElevatedAsync($"/uninstalltunnelservice "{tunnelName}"", cancellationToken);
+            await RunElevatedAsync("/uninstalltunnelservice \"" + tunnelName + "\"", cancellationToken);
         }
         catch (Exception) when (!ServiceExists(tunnelName))
         {
