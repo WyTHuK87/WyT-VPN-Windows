@@ -40,9 +40,9 @@ public sealed class AmneziaWgController
         EnsureEngine();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(8));
-        var output = await RunCaptureAsync($"show "{profile.Name}" transfer", timeout.Token);
+        var output = await RunCaptureAsync($"show \"{profile.Name}\" transfer", timeout.Token);
         long rx = 0, tx = 0;
-        foreach (var line in output.Split(new[] { '\\r', '\\n' }, StringSplitOptions.RemoveEmptyEntries))
+        foreach (var line in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
         {
             var parts = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length < 3) continue;
@@ -57,7 +57,7 @@ public sealed class AmneziaWgController
         EnsureEngine();
         if (!File.Exists(profile.ConfigPath)) throw new FileNotFoundException("Файл выбранного профиля не найден.", profile.ConfigPath);
         if (await GetStateAsync(profile, cancellationToken) == TunnelState.Connected) return;
-        await RunElevatedAsync($"/installtunnelservice "{profile.ConfigPath}"", cancellationToken);
+        await RunElevatedAsync($"/installtunnelservice \"{profile.ConfigPath}\"", cancellationToken);
         for (var i = 0; i < 30; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -76,11 +76,15 @@ public sealed class AmneziaWgController
     public async Task DisconnectAllAsync(CancellationToken cancellationToken = default)
     {
         EnsureEngine();
-        var tunnelNames = ServiceController.GetServices()
-            .Select(service => service.ServiceName)
-            .Where(name => name.StartsWith(ServicePrefix, StringComparison.OrdinalIgnoreCase))
-            .Select(name => name[ServicePrefix.Length..])
-            .ToArray();
+        var tunnelNames = new List<string>();
+        foreach (var service in ServiceController.GetServices())
+        {
+            using (service)
+            {
+                if (service.ServiceName.StartsWith(ServicePrefix, StringComparison.OrdinalIgnoreCase))
+                    tunnelNames.Add(service.ServiceName[ServicePrefix.Length..]);
+            }
+        }
 
         var errors = new List<string>();
         foreach (var name in tunnelNames)
@@ -91,14 +95,14 @@ public sealed class AmneziaWgController
         }
 
         if (errors.Count > 0)
-            throw new InvalidOperationException("Не удалось остановить следующие туннели:\\n" + string.Join("\\n", errors));
+            throw new InvalidOperationException("Не удалось остановить следующие туннели:\n" + string.Join("\n", errors));
     }
 
     private async Task UninstallTunnelAsync(string tunnelName, CancellationToken cancellationToken)
     {
         try
         {
-            await RunElevatedAsync($"/uninstalltunnelservice "{tunnelName}"", cancellationToken);
+            await RunElevatedAsync($"/uninstalltunnelservice \"{tunnelName}\"", cancellationToken);
         }
         catch (Exception) when (!ServiceExists(tunnelName))
         {
@@ -126,12 +130,15 @@ public sealed class AmneziaWgController
     private static bool ServiceExists(string tunnelName)
     {
         var serviceName = ServiceName(tunnelName);
-        return ServiceController.GetServices().Any(service =>
+        foreach (var service in ServiceController.GetServices())
         {
-            var match = string.Equals(service.ServiceName, serviceName, StringComparison.OrdinalIgnoreCase);
-            service.Dispose();
-            return match;
-        });
+            using (service)
+            {
+                if (string.Equals(service.ServiceName, serviceName, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+        }
+        return false;
     }
 
     private async Task<string> RunCaptureAsync(string arguments, CancellationToken cancellationToken)
