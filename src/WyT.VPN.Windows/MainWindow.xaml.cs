@@ -1,5 +1,8 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -16,6 +19,11 @@ namespace WyT.VPN.Windows;
 
 public partial class MainWindow : Window
 {
+    private static readonly HttpClient WarpHttpClient = new()
+    {
+        Timeout = TimeSpan.FromSeconds(45)
+    };
+    private const string WarpGenerateEndpoint = "https://warp-ru.netlify.app/api/generate";
     private readonly ProfileStore _profileStore = new();
     private readonly AmneziaWgController _controller = new();
     private readonly ObservableCollection<VpnProfile> _profiles = [];
@@ -239,6 +247,83 @@ public partial class MainWindow : Window
         {
             _operationInProgress = false;
             await RefreshStatusAsync();
+        }
+    }
+
+    private async void GenerateWarp_Click(object sender, RoutedEventArgs e)
+    {
+        if (_operationInProgress) return;
+
+        GenerateWarpButton.IsEnabled = false;
+        EngineStatus.Text = "Генерация конфигурации WARP...";
+        try
+        {
+            using var request = new StringContent(
+                "{\"format\":\"amneziawg\"}",
+                Encoding.UTF8,
+                "application/json");
+            using var response = await WarpHttpClient.PostAsync(WarpGenerateEndpoint, request);
+            var responseText = await response.Content.ReadAsStringAsync();
+
+            using var document = JsonDocument.Parse(responseText);
+            var root = document.RootElement;
+            if (!response.IsSuccessStatusCode ||
+                !root.TryGetProperty("success", out var success) ||
+                success.ValueKind != JsonValueKind.True)
+            {
+                var error = root.TryGetProperty("error", out var errorElement)
+                    ? errorElement.GetString()
+                    : $"Сервер вернул HTTP {(int)response.StatusCode}.";
+                var retry = root.TryGetProperty("retryAfter", out var retryElement) &&
+                            retryElement.TryGetInt32(out var seconds)
+                    ? $" Повторите попытку примерно через {seconds} сек."
+                    : string.Empty;
+                throw new InvalidOperationException((error ?? "Не удалось создать конфигурацию WARP.") + retry);
+            }
+
+            if (!root.TryGetProperty("data", out var data) ||
+                !data.TryGetProperty("config", out var configElement))
+                throw new InvalidDataException("Сервер вернул ответ без конфигурации.");
+
+            var config = configElement.GetString();
+            if (string.IsNullOrWhiteSpace(config))
+                throw new InvalidDataException("Сервер вернул пустую конфигурацию.");
+
+            var suggestedName = data.TryGetProperty("fileName", out var fileNameElement)
+                ? fileNameElement.GetString()
+                : null;
+            var profileName = string.IsNullOrWhiteSpace(suggestedName)
+                ? $"WARP-{DateTime.Now:yyyyMMdd-HHmmss}"
+                : System.IO.Path.GetFileNameWithoutExtension(suggestedName);
+
+            var profile = _profileStore.SaveGenerated(profileName, config);
+            ReloadProfiles(profile.Name);
+            EngineStatus.Text = _controller.EngineAvailable
+                ? "Движок AmneziaWG готов"
+                : "Движок AmneziaWG не найден в папке bin\\engine";
+            WpfMessageBox.Show(
+                $"Конфигурация WARP создана и добавлена в список профилей: {profile.Name}",
+                "WyT-VPN",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
+        catch (TaskCanceledException)
+        {
+            WpfMessageBox.Show("Сервер генерации не ответил за отведённое время. Попробуйте позже.",
+                "WyT-VPN", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        catch (Exception ex)
+        {
+            WpfMessageBox.Show("Не удалось сгенерировать WARP:\n" + ex.Message,
+                "WyT-VPN", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            GenerateWarpButton.IsEnabled = true;
+            if (EngineStatus.Text == "Генерация конфигурации WARP...")
+                EngineStatus.Text = _controller.EngineAvailable
+                    ? "Движок AmneziaWG готов"
+                    : "Движок AmneziaWG не найден в папке bin\\engine";
         }
     }
 
