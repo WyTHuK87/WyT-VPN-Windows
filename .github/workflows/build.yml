@@ -14,8 +14,31 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - name: Checkout
+      - name: Checkout WyT-VPN
         uses: actions/checkout@v4
+
+      - name: Setup Go for official AmneziaWG
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.0'
+          cache: false
+
+      - name: Build official AmneziaWG Windows engine
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git clone https://github.com/amnezia-vpn/amneziawg-windows-client.git engine-src
+          git -C engine-src checkout 800416d673d83ed90ede02ca2ccd3683fe107d12
+          New-Item -ItemType Directory -Force src/WyT.VPN.Windows/engine | Out-Null
+          Push-Location engine-src
+          go build -trimpath -ldflags="-H windowsgui -s -w" -o ../src/WyT.VPN.Windows/engine/amneziawg.exe .
+          Pop-Location
+          Invoke-WebRequest -Uri https://www.wintun.net/builds/wintun-0.14.1.zip -OutFile wintun.zip
+          Expand-Archive -Path wintun.zip -DestinationPath wintun -Force
+          $wintunDll = Get-ChildItem wintun -Recurse -Filter wintun.dll | Where-Object { $_.FullName -match '[\\/]amd64[\\/]' } | Select-Object -First 1
+          if (-not $wintunDll) { throw 'amd64 wintun.dll not found in official Wintun archive' }
+          Copy-Item $wintunDll.FullName src/WyT.VPN.Windows/engine/wintun.dll
+          Copy-Item engine-src/COPYING src/WyT.VPN.Windows/engine/AMNEZIAWG-LICENSE.txt
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
@@ -27,3 +50,13 @@ jobs:
 
       - name: Build
         run: dotnet build src/WyT.VPN.Windows/WyT.VPN.Windows.csproj --configuration Release --no-restore
+
+      - name: Publish portable Windows x64 app
+        run: dotnet publish src/WyT.VPN.Windows/WyT.VPN.Windows.csproj --configuration Release --runtime win-x64 --self-contained true --output artifacts/WyT-VPN-Windows
+
+      - name: Upload Windows app
+        uses: actions/upload-artifact@v4
+        with:
+          name: WyT-VPN-Windows-x64
+          path: artifacts/WyT-VPN-Windows/
+          if-no-files-found: error
