@@ -10,7 +10,7 @@ public enum TunnelState { MissingEngine, Disconnected, Connected }
 
 public sealed class AmneziaWgController
 {
-    private readonly string _enginePath = Path.Combine(AppContext.BaseDirectory, "engine", "amneziawg.exe");
+    private readonly string _enginePath = Path.Combine(AppContext.BaseDirectory, "bin", "engine", "amneziawg.exe");
 
     public bool EngineAvailable => File.Exists(_enginePath);
 
@@ -69,7 +69,7 @@ public sealed class AmneziaWgController
     private void EnsureEngine()
     {
         if (!EngineAvailable)
-            throw new FileNotFoundException("Не найден официальный движок AmneziaWG. Ожидается engine\\amneziawg.exe рядом с приложением.", _enginePath);
+            throw new FileNotFoundException("Не найден официальный движок AmneziaWG. Ожидается bin\\engine\\amneziawg.exe рядом с приложением.", _enginePath);
     }
 
     private static string ServiceName(VpnProfile profile) => "AmneziaWGTunnel$" + profile.Name;
