@@ -112,6 +112,7 @@ public partial class MainWindow : Window
                     ConnectionStatus.Text = "Подключено";
                     StatusDot.Fill = WpfBrushes.LimeGreen;
                     ConnectionDetails.Text = "Активный профиль: " + _activeTunnelName;
+                    ApplyActiveProfileHighlight(_activeTunnelName);
                     SessionTime.Text = _sessionClock.Elapsed.ToString(@"hh\:mm\:ss");
 
                     var activeProfile = _profiles.FirstOrDefault(p =>
@@ -152,6 +153,7 @@ public partial class MainWindow : Window
                 }
                 else
                 {
+                    ApplyActiveProfileHighlight(null);
                     ResetSession();
                     ConnectionStatus.Text = "Отключено";
                     StatusDot.Fill = new SolidColorBrush(WpfColor.FromRgb(120, 136, 154));
@@ -169,6 +171,84 @@ public partial class MainWindow : Window
             StatusDot.Fill = WpfBrushes.IndianRed;
         }
         finally { _pollInProgress = false; }
+    }
+
+    private void ApplyActiveProfileHighlight(string? activeName)
+    {
+        foreach (var item in _profiles)
+        {
+            if (ProfilesList.ItemContainerGenerator.ContainerFromItem(item) is not ListBoxItem container)
+                continue;
+
+            container.ApplyTemplate();
+            if (container.Template.FindName("Card", container) is not Border card)
+                continue;
+
+            if (string.Equals(item.Name, activeName, StringComparison.OrdinalIgnoreCase))
+            {
+                card.Background = new SolidColorBrush(WpfColor.FromRgb(25, 55, 43));
+                card.BorderBrush = new SolidColorBrush(WpfColor.FromRgb(48, 190, 116));
+            }
+            else
+            {
+                card.ClearValue(Border.BackgroundProperty);
+                card.ClearValue(Border.BorderBrushProperty);
+            }
+        }
+    }
+
+    private static string NormalizeWarpConfig(string config)
+    {
+        var lines = config.Replace("\\r\\n", "\\n").Replace('\\r', '\\n').Split('\\n').ToList();
+        var inInterface = false;
+        var interfaceFound = false;
+        var dnsFound = false;
+        var mtuFound = false;
+        var insertAt = -1;
+
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var trimmed = lines[i].Trim();
+            if (trimmed.StartsWith("[") && trimmed.EndsWith("]"))
+            {
+                if (inInterface && !dnsFound && !mtuFound)
+                    insertAt = i;
+                inInterface = trimmed.Equals("[Interface]", StringComparison.OrdinalIgnoreCase);
+                if (inInterface)
+                {
+                    interfaceFound = true;
+                    insertAt = i + 1;
+                }
+                continue;
+            }
+
+            if (!inInterface || trimmed.StartsWith("#") || trimmed.StartsWith(";"))
+                continue;
+
+            var equals = trimmed.IndexOf('=');
+            if (equals <= 0) continue;
+            var key = trimmed[..equals].Trim();
+            if (key.Equals("DNS", StringComparison.OrdinalIgnoreCase))
+            {
+                lines[i] = "DNS = 1.1.1.1, 8.8.8.8";
+                dnsFound = true;
+            }
+            else if (key.Equals("MTU", StringComparison.OrdinalIgnoreCase))
+            {
+                lines[i] = "MTU = 1420";
+                mtuFound = true;
+            }
+        }
+
+        if (!interfaceFound)
+            throw new InvalidDataException("В конфигурации WARP отсутствует секция [Interface].");
+
+        var headerIndex = lines.FindIndex(line => line.Trim().Equals("[Interface]", StringComparison.OrdinalIgnoreCase));
+        var additions = new List<string>();
+        if (!dnsFound) additions.Add("DNS = 1.1.1.1, 8.8.8.8");
+        if (!mtuFound) additions.Add("MTU = 1420");
+        lines.InsertRange(headerIndex + 1, additions);
+        return string.Join(Environment.NewLine, lines).Trim() + Environment.NewLine;
     }
 
     private void ResetSession()
@@ -297,6 +377,7 @@ public partial class MainWindow : Window
                 ? $"WARP-{DateTime.Now:yyyyMMdd-HHmmss}"
                 : System.IO.Path.GetFileNameWithoutExtension(suggestedName);
 
+            config = NormalizeWarpConfig(config);
             var profile = _profileStore.SaveGenerated(profileName, config);
             ReloadProfiles(profile.Name);
             EngineStatus.Text = _controller.EngineAvailable
