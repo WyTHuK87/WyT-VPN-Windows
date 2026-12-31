@@ -23,9 +23,14 @@
                 </Grid.RowDefinitions>
                 <TextBlock Text="ПРОФИЛИ" FontSize="11" FontWeight="SemiBold"
                            Foreground="{StaticResource MutedBrush}" Margin="5,5,0,12"/>
-                <Button Grid.Row="1" Content="＋  Импорт профиля" Click="ImportProfile_Click"
-                        Background="{StaticResource AccentBrush}" BorderBrush="{StaticResource AccentBrush}"
-                        HorizontalAlignment="Stretch" Padding="10,9" Margin="0,0,0,10"/>
+                <StackPanel Grid.Row="1">
+                    <Button Content="＋  Импорт профиля" Click="ImportProfile_Click"
+                            Background="{StaticResource AccentBrush}" BorderBrush="{StaticResource AccentBrush}"
+                            HorizontalAlignment="Stretch" Padding="10,9" Margin="0,0,0,7"/>
+                    <Button x:Name="GenerateWarpButton" Content="☁  Сгенерировать WARP"
+                            Click="GenerateWarp_Click" HorizontalAlignment="Stretch"
+                            Padding="10,9" Margin="0,0,0,10"/>
+                </StackPanel>
                 <ListBox x:Name="ProfilesList" Grid.Row="2" Background="Transparent" BorderThickness="0"
                          Foreground="#E8EEF6" SelectionChanged="ProfilesList_SelectionChanged"
                          ScrollViewer.VerticalScrollBarVisibility="Auto">
