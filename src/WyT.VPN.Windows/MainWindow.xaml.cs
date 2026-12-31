@@ -89,15 +89,25 @@ public partial class MainWindow : Window
                 StatusDot.Fill = WpfBrushes.LimeGreen;
                 ConnectionDetails.Text = profile?.Name ?? "Активный профиль";
                 _sessionClock.Start();
-                var transfer = await _controller.GetTransferStatsAsync(profile!, CancellationToken.None);
-                var now = DateTime.UtcNow;
-                var elapsed = _lastSample == default ? 1 : Math.Max(0.1, (now - _lastSample).TotalSeconds);
-                DownloadSpeed.Text = "↓  " + FormatRate(Math.Max(0, transfer.Rx - _lastRx) / elapsed);
-                UploadSpeed.Text = "↑  " + FormatRate(Math.Max(0, transfer.Tx - _lastTx) / elapsed);
-                DownloadedTotal.Text = "Всего: " + FormatBytes(transfer.Rx);
-                UploadedTotal.Text = "Всего: " + FormatBytes(transfer.Tx);
-                _lastRx = transfer.Rx; _lastTx = transfer.Tx; _lastSample = now;
                 SessionTime.Text = _sessionClock.Elapsed.ToString(@"hh\:mm\:ss");
+                try
+                {
+                    var transfer = await _controller.GetTransferStatsAsync(profile!, CancellationToken.None);
+                    var now = DateTime.UtcNow;
+                    var elapsed = _lastSample == default ? 1 : Math.Max(0.1, (now - _lastSample).TotalSeconds);
+                    DownloadSpeed.Text = "↓  " + FormatRate(Math.Max(0, transfer.Rx - _lastRx) / elapsed);
+                    UploadSpeed.Text = "↑  " + FormatRate(Math.Max(0, transfer.Tx - _lastTx) / elapsed);
+                    DownloadedTotal.Text = "Всего: " + FormatBytes(transfer.Rx);
+                    UploadedTotal.Text = "Всего: " + FormatBytes(transfer.Tx);
+                    _lastRx = transfer.Rx; _lastTx = transfer.Tx; _lastSample = now;
+                }
+                catch
+                {
+                    DownloadSpeed.Text = "↓  —";
+                    UploadSpeed.Text = "↑  —";
+                    DownloadedTotal.Text = "Статистика недоступна";
+                    UploadedTotal.Text = string.Empty;
+                }
             }
             else
             {
@@ -214,11 +224,29 @@ public partial class MainWindow : Window
 
     private void HideToTray() { Hide(); _trayIcon.ShowBalloonTip(1200, "WyT-VPN", "Программа продолжает работать в фоновом режиме.", Forms.ToolTipIcon.Info); }
     private void RestoreFromTray() { Show(); WindowState = WindowState.Normal; Activate(); }
-    private void ExitApplication()
+    private async void ExitApplication()
     {
-        _allowExit = true;
-        _trayIcon.Visible = false;
-        Close();
-        System.Windows.Application.Current.Shutdown();
+        if (_operationInProgress) return;
+        _operationInProgress = true;
+        ToggleConnectionButton.IsEnabled = false;
+        ConnectionStatus.Text = "Отключение всех туннелей...";
+        try
+        {
+            await _controller.DisconnectAllAsync();
+            _allowExit = true;
+            _trayIcon.Visible = false;
+            Close();
+            System.Windows.Application.Current.Shutdown();
+        }
+        catch (Exception ex)
+        {
+            _operationInProgress = false;
+            await RefreshStatusAsync();
+            WpfMessageBox.Show(
+                "Не удалось корректно остановить все службы AmneziaWG. Программа останется запущенной, чтобы можно было повторить выход.\n\n" + ex.Message,
+                "WyT-VPN",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
     }
 }
