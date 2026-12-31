@@ -29,6 +29,18 @@ public sealed class ProfileStore
         return new VpnProfile(Path.GetFileNameWithoutExtension(target), target);
     }
 
+    public VpnProfile SaveGenerated(string name, string configText)
+    {
+        ValidateConfig(configText);
+        EnsureDirectory();
+        var safeName = MakeSafeName(name);
+        var target = Path.Combine(_directory, safeName + ".conf");
+        var suffix = 2;
+        while (File.Exists(target)) target = Path.Combine(_directory, $"{safeName}-{suffix++}.conf");
+        File.WriteAllText(target, configText);
+        return new VpnProfile(Path.GetFileNameWithoutExtension(target), target);
+    }
+
     public VpnProfile Update(VpnProfile profile, string newName, string configText)
     {
         ValidateConfig(configText);
