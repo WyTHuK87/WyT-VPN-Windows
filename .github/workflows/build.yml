@@ -41,6 +41,7 @@ jobs:
           if (-not $wintunDll) { throw 'amd64 wintun.dll not found in official Wintun archive' }
           Copy-Item $wintunDll.FullName src/WyT.VPN.Windows/engine/wintun.dll
           Copy-Item engine-src/COPYING src/WyT.VPN.Windows/engine/AMNEZIAWG-LICENSE.txt
+          Invoke-WebRequest -Uri https://raw.githubusercontent.com/WireGuard/wintun/ec0a6b98456fe1ba52567bb2add4bbf5f64315a1/prebuilt-binaries-license.txt -OutFile src/WyT.VPN.Windows/engine/WINTUN-LICENSE.txt
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
