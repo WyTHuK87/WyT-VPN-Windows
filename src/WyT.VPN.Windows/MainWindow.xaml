@@ -1,7 +1,7 @@
 <Window x:Class="WyT.VPN.Windows.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="WyT-VPN" Height="520" Width="760" MinHeight="480" MinWidth="700"
+        Title="WyT-VPN" Icon="Assets/WyT-VPN.ico" Height="520" Width="760" MinHeight="480" MinWidth="700"
         ResizeMode="CanResizeWithGrip" WindowStartupLocation="CenterScreen"
         Background="{StaticResource BackgroundBrush}" Foreground="#E8EEF6">
     <Grid Margin="18">
