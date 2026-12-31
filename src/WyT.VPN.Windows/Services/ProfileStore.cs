@@ -1,3 +1,4 @@
+using System.IO;
 using WyT.VPN.Windows.Models;
 
 namespace WyT.VPN.Windows.Services;
