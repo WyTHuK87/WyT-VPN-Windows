@@ -1,23 +1,40 @@
 # WyT-VPN for Windows
 
-A native Windows desktop client focused on the AmneziaWG protocol.
+Native Windows desktop client with a custom WPF interface and the official AmneziaWG Windows tunnel engine.
 
-## Planned architecture
+## Included
 
-- WPF desktop interface.
-- AmneziaWG tunnel backend based on the official AmneziaWG Windows implementation.
-- Profile management and secure local configuration storage.
-- DNS settings, autoconnect, WARP profile support, and diagnostics.
-- No Mihomo engine.
+- AmneziaWG only. No Mihomo engine and no separate standard WireGuard engine.
+- Official AmneziaWG Windows client binary, built from a pinned upstream revision in GitHub Actions.
+- Official Wintun runtime library bundled beside the engine.
+- Import and local management of `.conf` profiles.
+- Profile files stored in the current Windows user's Local AppData folder.
+- Real tunnel start/stop through the AmneziaWG Windows tunnel service.
+- Live tunnel service state, UAC elevation when required, and an application event log.
 
-## Status
+## Build
 
-Initial repository setup. The current commit establishes project direction and documentation. Tunnel control is not considered implemented until it is connected to the AmneziaWG backend and tested on Windows.
+GitHub Actions builds the official AmneziaWG engine, restores the .NET project, publishes a self-contained Windows x64 application, and uploads it as the `WyT-VPN-Windows-x64` workflow artifact.
 
-## Development
+For local development, the WPF project targets `.NET 10`. The AmneziaWG runtime files must be present in `src/WyT.VPN.Windows/engine/`:
 
-Target platform: Windows 10/11 x64.
-UI: C# / WPF.
-Backend integration: official AmneziaWG Windows components.
+- `amneziawg.exe`
+- `wintun.dll`
+- `AMNEZIAWG-LICENSE.txt`
 
-Never commit private keys, subscription URLs, or user tunnel configurations.
+The CI workflow downloads/builds these from the official AmneziaWG Windows project at a pinned commit.
+
+## Security notes
+
+- Never commit private keys, subscription URLs, or user tunnel configurations.
+- Imported profiles contain private keys and are stored locally under the current user's profile.
+- Connecting and disconnecting invokes the official AmneziaWG service installer with Windows UAC elevation.
+- This project does not implement its own VPN protocol or cryptography.
+
+## Upstream
+
+- AmneziaWG Windows client: https://github.com/amnezia-vpn/amneziawg-windows-client
+- AmneziaWG Windows tunnel library: https://github.com/amnezia-vpn/amneziawg-windows
+- Wintun: https://www.wintun.net/
+
+The upstream AmneziaWG Windows client and Wintun licenses are included with the engine files in the published application.
