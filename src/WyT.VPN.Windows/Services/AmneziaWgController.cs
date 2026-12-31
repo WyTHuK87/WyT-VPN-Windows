@@ -193,7 +193,7 @@ public sealed class AmneziaWgController
         try { await process.WaitForExitAsync(timeout.Token); }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new TimeoutException("Команда управления службой AmneziaWG не завершилась за 30 секунд.");
+            throw new System.TimeoutException("Команда управления службой AmneziaWG не завершилась за 30 секунд.");
         }
         if (process.ExitCode != 0)
             throw new InvalidOperationException($"AmneziaWG завершился с кодом {process.ExitCode}.");
