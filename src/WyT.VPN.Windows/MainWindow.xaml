@@ -1,95 +1,45 @@
 <Window x:Class="WyT.VPN.Windows.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="WyT-VPN" Height="760" Width="1180" MinHeight="650" MinWidth="980"
+        Title="WyT-VPN" Height="380" Width="590" MinHeight="340" MinWidth="500"
+        MaxHeight="380" MaxWidth="590" ResizeMode="CanMinimize"
         WindowStartupLocation="CenterScreen" Background="{StaticResource BackgroundBrush}" Foreground="#E8EEF6">
-    <Grid>
-        <Grid.ColumnDefinitions><ColumnDefinition Width="228"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-        <Border Grid.Column="0" Background="{StaticResource SidebarBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,1,0">
-            <DockPanel Margin="18">
-                <StackPanel DockPanel.Dock="Top">
-                    <TextBlock Text="WyT-VPN" FontSize="25" FontWeight="Bold" Margin="4,8,0,2"/>
-                    <TextBlock Text="WINDOWS CLIENT" FontSize="10" Foreground="{StaticResource MutedBrush}" Margin="5,0,0,28"/>
-                    <Button Content="Главная" HorizontalContentAlignment="Left" Margin="0,0,0,8" Click="Dashboard_Click"/>
-                    <Button Content="Профили" HorizontalContentAlignment="Left" Margin="0,0,0,8" Click="Profiles_Click"/>
-                    <Button Content="DNS" HorizontalContentAlignment="Left" Margin="0,0,0,8" Click="Dns_Click"/>
-                    <Button Content="Настройки" HorizontalContentAlignment="Left" Margin="0,0,0,8" Click="Settings_Click"/>
-                    <Button Content="Журнал" HorizontalContentAlignment="Left" Margin="0,0,0,8" Click="Logs_Click"/>
-                </StackPanel>
-                <StackPanel DockPanel.Dock="Bottom" Margin="4,0,0,4">
-                    <TextBlock Text="AmneziaWG engine" Foreground="#75B6A1" FontSize="11"/>
-                    <TextBlock Text="WyT-VPN • Windows" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,5,0,0"/>
-                </StackPanel>
-            </DockPanel>
-        </Border>
-        <Grid Grid.Column="1" Margin="34">
-            <Grid x:Name="DashboardPage">
-                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                <StackPanel>
-                    <TextBlock Text="Подключение" FontSize="27" FontWeight="SemiBold"/>
-                    <TextBlock Text="Управление AmneziaWG-туннелем" Foreground="{StaticResource MutedBrush}" Margin="0,6,0,0"/>
-                </StackPanel>
-                <Border Grid.Row="1" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="14" Padding="24" Margin="0,26,0,0">
-                    <StackPanel>
-                        <TextBlock Text="СТАТУС ТУННЕЛЯ" Foreground="{StaticResource MutedBrush}" FontSize="11" FontWeight="SemiBold"/>
-                        <TextBlock x:Name="ConnectionStatus" Text="Отключено" FontSize="25" FontWeight="SemiBold" Margin="0,8,0,4"/>
-                        <TextBlock x:Name="ConnectionDetails" Text="Выберите профиль AmneziaWG для подключения." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
-                        <TextBlock Text="Профиль" Foreground="{StaticResource MutedBrush}" Margin="0,20,0,6"/>
-                        <ComboBox x:Name="ActiveProfileCombo" Height="38" MinWidth="260" HorizontalAlignment="Left" DisplayMemberPath="Name" SelectionChanged="ActiveProfile_SelectionChanged"/>
-                        <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
-                            <Button x:Name="ConnectButton" Content="Подключить" Width="140" Click="Connect_Click" Background="{StaticResource AccentBrush}" BorderBrush="{StaticResource AccentBrush}"/>
-                            <Button x:Name="DisconnectButton" Content="Отключить" Width="140" Margin="10,0,0,0" Click="Disconnect_Click" IsEnabled="False"/>
-                        </StackPanel>
-                    </StackPanel>
-                </Border>
-                <Grid Grid.Row="2" Margin="0,18,0,0">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                    <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="12" Padding="20" Margin="0,0,9,0">
-                        <StackPanel>
-                            <TextBlock Text="ДВИЖОК" Foreground="{StaticResource MutedBrush}" FontSize="11"/>
-                            <TextBlock x:Name="EngineStatus" Text="Проверка..." FontSize="18" Margin="0,10,0,0"/>
-                            <TextBlock Text="Официальный Windows-компонент AmneziaWG" Foreground="{StaticResource MutedBrush}" Margin="0,5,0,0" TextWrapping="Wrap"/>
-                        </StackPanel>
-                    </Border>
-                    <Border Grid.Column="1" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="12" Padding="20" Margin="9,0,0,0">
-                        <StackPanel>
-                            <TextBlock Text="ПРОФИЛИ" Foreground="{StaticResource MutedBrush}" FontSize="11"/>
-                            <TextBlock x:Name="ProfileCount" Text="0 профилей" FontSize="18" Margin="0,10,0,0"/>
-                            <TextBlock Text="Конфигурации хранятся в защищённой системной папке." Foreground="{StaticResource MutedBrush}" Margin="0,5,0,0" TextWrapping="Wrap"/>
-                        </StackPanel>
-                    </Border>
-                </Grid>
-            </Grid>
-            <Grid x:Name="ProfilesPage" Visibility="Collapsed">
-                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                <StackPanel><TextBlock Text="Профили" FontSize="27" FontWeight="SemiBold"/><TextBlock Text="Импорт и управление конфигурациями AmneziaWG (.conf)" Foreground="{StaticResource MutedBrush}" Margin="0,6,0,22"/></StackPanel>
-                <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,14">
-                    <Button Content="Импортировать .conf" Click="ImportProfile_Click" Background="{StaticResource AccentBrush}" BorderBrush="{StaticResource AccentBrush}"/>
-                    <Button Content="Удалить выбранный" Click="DeleteProfile_Click" Margin="10,0,0,0"/>
-                </StackPanel>
-                <Border Grid.Row="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="12" Padding="12">
-                    <ListBox x:Name="ProfilesList" Background="Transparent" BorderThickness="0" Foreground="#E8EEF6" DisplayMemberPath="Name" SelectionChanged="ProfilesList_SelectionChanged"/>
-                </Border>
-            </Grid>
-            <Grid x:Name="DnsPage" Visibility="Collapsed">
-                <StackPanel><TextBlock Text="DNS" FontSize="27" FontWeight="SemiBold"/><TextBlock Text="DNS задаётся параметрами импортированного профиля AmneziaWG. Расширенное управление DNS добавим отдельным этапом." Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap"/></StackPanel>
-            </Grid>
-            <Grid x:Name="SettingsPage" Visibility="Collapsed">
-                <StackPanel><TextBlock Text="Настройки" FontSize="27" FontWeight="SemiBold"/><TextBlock Text="Настройки приложения" Foreground="{StaticResource MutedBrush}" Margin="0,6,0,22"/>
-                    <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="12" Padding="22">
-                        <StackPanel><TextBlock Text="Движок" FontSize="16" FontWeight="SemiBold"/><TextBlock Text="Используется только официальный AmneziaWG для Windows. Mihomo и отдельный WireGuard-движок не включены." Foreground="{StaticResource MutedBrush}" Margin="0,6,0,0" TextWrapping="Wrap"/>
-                            <TextBlock Text="Автоподключение" FontSize="16" FontWeight="SemiBold" Margin="0,22,0,0"/><TextBlock Text="Будет добавлено после проверки стабильной работы подключения и службы." Foreground="{StaticResource MutedBrush}" Margin="0,6,0,0" TextWrapping="Wrap"/>
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
-            </Grid>
-            <Grid x:Name="LogsPage" Visibility="Collapsed">
-                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                <StackPanel><TextBlock Text="Журнал" FontSize="27" FontWeight="SemiBold"/><TextBlock Text="События подключения и диагностика" Foreground="{StaticResource MutedBrush}" Margin="0,6,0,22"/></StackPanel>
-                <Border Grid.Row="1" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="12" Padding="12">
-                    <ListBox x:Name="LogsList" Background="Transparent" BorderThickness="0" Foreground="#C5D0DD"/>
-                </Border>
-            </Grid>
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Grid Grid.Row="0" Margin="2,0,2,14">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Text="WyT-VPN" FontSize="22" FontWeight="Bold"/>
+                <TextBlock Text="AmneziaWG для Windows" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="1,2,0,0"/>
+            </StackPanel>
+            <Button Grid.Column="1" Content="Импорт профиля" Click="ImportProfile_Click"
+                    Background="{StaticResource AccentBrush}" BorderBrush="{StaticResource AccentBrush}"
+                    VerticalAlignment="Center" Padding="14,8"/>
         </Grid>
+        <Border Grid.Row="1" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}"
+                BorderThickness="1" CornerRadius="10" Padding="8">
+            <ListBox x:Name="ProfilesList" Background="Transparent" BorderThickness="0"
+                     Foreground="#E8EEF6" DisplayMemberPath="Name"
+                     SelectionChanged="ProfilesList_SelectionChanged"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"/>
+        </Border>
+        <Grid Grid.Row="2" Margin="2,12,2,0">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock x:Name="ConnectionStatus" Text="Отключено" FontSize="14" FontWeight="SemiBold"/>
+                <TextBlock x:Name="ConnectionDetails" Text="Выберите профиль" FontSize="10" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0"/>
+            </StackPanel>
+            <Button x:Name="ToggleConnectionButton" Grid.Column="1" Content="Включить"
+                    Width="132" Padding="12,9" Click="ToggleConnection_Click"
+                    Background="{StaticResource AccentBrush}" BorderBrush="{StaticResource AccentBrush}"
+                    IsEnabled="False" VerticalAlignment="Center"/>
+        </Grid>
+        <TextBlock Grid.Row="3" x:Name="EngineStatus" Text="Проверка движка..."
+                   FontSize="9" Foreground="{StaticResource MutedBrush}" Margin="2,10,0,0"/>
     </Grid>
 </Window>
