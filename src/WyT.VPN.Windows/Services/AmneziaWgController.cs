@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Net.NetworkInformation;
 using System.ServiceProcess;
 using WyT.VPN.Windows.Models;
 
@@ -13,6 +14,32 @@ public sealed class AmneziaWgController
     private const string ServicePrefix = "AmneziaWGTunnel$";
     private readonly string _enginePath = Path.Combine(AppContext.BaseDirectory, "bin", "engine", "amneziawg.exe");
     public bool EngineAvailable => File.Exists(_enginePath);
+
+    public Task<string?> GetActiveTunnelNameAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!EngineAvailable) return Task.FromResult<string?>(null);
+
+        foreach (var service in ServiceController.GetServices())
+        {
+            using (service)
+            {
+                if (!service.ServiceName.StartsWith(ServicePrefix, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                try
+                {
+                    service.Refresh();
+                    if (service.Status == ServiceControllerStatus.Running)
+                        return Task.FromResult<string?>(service.ServiceName[ServicePrefix.Length..]);
+                }
+                catch (InvalidOperationException) { }
+                catch (Win32Exception ex) when (ex.NativeErrorCode is 1060 or 1072) { }
+            }
+        }
+
+        return Task.FromResult<string?>(null);
+    }
 
     public Task<TunnelState> GetStateAsync(VpnProfile? profile, CancellationToken cancellationToken = default)
     {
@@ -35,35 +62,47 @@ public sealed class AmneziaWgController
         }
     }
 
-    public async Task<(long Rx, long Tx)> GetTransferStatsAsync(VpnProfile profile, CancellationToken cancellationToken = default)
+    // Read byte counters from the Windows network adapter created for the tunnel.
+    // The AmneziaWG Windows service executable is not the wg.exe statistics CLI.
+    public Task<(long Rx, long Tx)> GetTransferStatsAsync(VpnProfile profile, CancellationToken cancellationToken = default)
     {
-        EnsureEngine();
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(8));
-        var output = await RunCaptureAsync($"show \"{profile.Name}\" transfer", timeout.Token);
-        long rx = 0, tx = 0;
-        foreach (var line in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
-        {
-            var parts = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length < 3) continue;
-            if (long.TryParse(parts[^2], out var received)) rx += received;
-            if (long.TryParse(parts[^1], out var sent)) tx += sent;
-        }
-        return (rx, tx);
+        cancellationToken.ThrowIfCancellationRequested();
+        var adapters = NetworkInterface.GetAllNetworkInterfaces();
+        var adapter = adapters.FirstOrDefault(n =>
+            string.Equals(n.Name, profile.Name, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(n.Id, profile.Name, StringComparison.OrdinalIgnoreCase))
+            ?? adapters.FirstOrDefault(n =>
+                n.Description.Contains(profile.Name, StringComparison.OrdinalIgnoreCase) ||
+                n.Name.Contains(profile.Name, StringComparison.OrdinalIgnoreCase));
+
+        if (adapter is null)
+            throw new InvalidOperationException("Сетевой интерфейс активного туннеля пока не найден.");
+
+        var statistics = adapter.GetIPStatistics();
+        return Task.FromResult((statistics.BytesReceived, statistics.BytesSent));
     }
 
     public async Task ConnectAsync(VpnProfile profile, CancellationToken cancellationToken = default)
     {
         EnsureEngine();
-        if (!File.Exists(profile.ConfigPath)) throw new FileNotFoundException("Файл выбранного профиля не найден.", profile.ConfigPath);
-        if (await GetStateAsync(profile, cancellationToken) == TunnelState.Connected) return;
-        await RunElevatedAsync($"/installtunnelservice \"{profile.ConfigPath}\"", cancellationToken);
+        if (!File.Exists(profile.ConfigPath))
+            throw new FileNotFoundException("Файл выбранного профиля не найден.", profile.ConfigPath);
+
+        if (await GetStateAsync(profile, cancellationToken) == TunnelState.Connected)
+            return;
+
+        // Only one tunnel may be active: remove every other AmneziaWG tunnel first.
+        await DisconnectOtherTunnelsAsync(profile.Name, cancellationToken);
+        await RunElevatedAsync($"/installtunnelservice "{profile.ConfigPath}"", cancellationToken);
+
         for (var i = 0; i < 30; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (await GetStateAsync(profile, cancellationToken) == TunnelState.Connected) return;
+            if (await GetStateAsync(profile, cancellationToken) == TunnelState.Connected)
+                return;
             await Task.Delay(500, cancellationToken);
         }
+
         throw new InvalidOperationException("Служба AmneziaWG не перешла в состояние RUNNING. Проверьте права администратора и журнал Windows.");
     }
 
@@ -73,18 +112,11 @@ public sealed class AmneziaWgController
         await UninstallTunnelAsync(profile.Name, cancellationToken);
     }
 
-    public async Task DisconnectAllAsync(CancellationToken cancellationToken = default)
+    private async Task DisconnectOtherTunnelsAsync(string exceptTunnelName, CancellationToken cancellationToken)
     {
-        EnsureEngine();
-        var tunnelNames = new List<string>();
-        foreach (var service in ServiceController.GetServices())
-        {
-            using (service)
-            {
-                if (service.ServiceName.StartsWith(ServicePrefix, StringComparison.OrdinalIgnoreCase))
-                    tunnelNames.Add(service.ServiceName[ServicePrefix.Length..]);
-            }
-        }
+        var tunnelNames = GetTunnelNames()
+            .Where(name => !string.Equals(name, exceptTunnelName, StringComparison.OrdinalIgnoreCase))
+            .ToList();
 
         var errors = new List<string>();
         foreach (var name in tunnelNames)
@@ -95,14 +127,43 @@ public sealed class AmneziaWgController
         }
 
         if (errors.Count > 0)
+            throw new InvalidOperationException("Не удалось отключить предыдущий профиль:\n" + string.Join("\n", errors));
+    }
+
+    public async Task DisconnectAllAsync(CancellationToken cancellationToken = default)
+    {
+        EnsureEngine();
+        var errors = new List<string>();
+        foreach (var name in GetTunnelNames())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try { await UninstallTunnelAsync(name, cancellationToken); }
+            catch (Exception ex) { errors.Add($"{name}: {ex.Message}"); }
+        }
+
+        if (errors.Count > 0)
             throw new InvalidOperationException("Не удалось остановить следующие туннели:\n" + string.Join("\n", errors));
+    }
+
+    private static List<string> GetTunnelNames()
+    {
+        var names = new List<string>();
+        foreach (var service in ServiceController.GetServices())
+        {
+            using (service)
+            {
+                if (service.ServiceName.StartsWith(ServicePrefix, StringComparison.OrdinalIgnoreCase))
+                    names.Add(service.ServiceName[ServicePrefix.Length..]);
+            }
+        }
+        return names;
     }
 
     private async Task UninstallTunnelAsync(string tunnelName, CancellationToken cancellationToken)
     {
         try
         {
-            await RunElevatedAsync($"/uninstalltunnelservice \"{tunnelName}\"", cancellationToken);
+            await RunElevatedAsync($"/uninstalltunnelservice "{tunnelName}"", cancellationToken);
         }
         catch (Exception) when (!ServiceExists(tunnelName))
         {
@@ -139,36 +200,6 @@ public sealed class AmneziaWgController
             }
         }
         return false;
-    }
-
-    private async Task<string> RunCaptureAsync(string arguments, CancellationToken cancellationToken)
-    {
-        var start = new ProcessStartInfo(_enginePath, arguments)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        };
-        using var process = Process.Start(start) ?? throw new InvalidOperationException("Не удалось запросить статистику AmneziaWG.");
-        try
-        {
-            var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
-            var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
-            await process.WaitForExitAsync(cancellationToken);
-            var stdout = await stdoutTask;
-            var stderr = await stderrTask;
-            if (process.ExitCode != 0)
-                throw new InvalidOperationException(string.IsNullOrWhiteSpace(stderr)
-                    ? $"Команда AmneziaWG завершилась с кодом {process.ExitCode}."
-                    : stderr.Trim());
-            return stdout;
-        }
-        catch
-        {
-            try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { }
-            throw;
-        }
     }
 
     private void EnsureEngine()
