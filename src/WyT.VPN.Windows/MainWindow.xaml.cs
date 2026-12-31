@@ -50,10 +50,16 @@ public partial class MainWindow : Window
             ? "Движок AmneziaWG готов"
             : "Движок AmneziaWG не найден в папке bin\\engine";
 
+        var iconResource = System.Windows.Application.GetResourceStream(
+            new Uri("pack://application:,,,/Assets/WyT-VPN.ico"));
+        var trayIcon = iconResource is null
+            ? (System.Drawing.Icon)System.Drawing.SystemIcons.Application.Clone()
+            : new System.Drawing.Icon(iconResource.Stream);
+        iconResource?.Stream.Dispose();
         _trayIcon = new Forms.NotifyIcon
         {
             Text = "WyT-VPN",
-            Icon = System.Drawing.SystemIcons.Application,
+            Icon = trayIcon,
             Visible = true,
             ContextMenuStrip = new Forms.ContextMenuStrip()
         };
