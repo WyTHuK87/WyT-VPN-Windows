@@ -1,4 +1,5 @@
 using System.Windows;
+using WpfMessageBox = System.Windows.MessageBox;
 
 namespace WyT.VPN.Windows;
 
@@ -18,7 +19,7 @@ public partial class ProfileEditorWindow : Window
     {
         if (string.IsNullOrWhiteSpace(ProfileName))
         {
-            MessageBox.Show("Укажите название профиля.", "WyT-VPN", MessageBoxButton.OK, MessageBoxImage.Warning);
+            WpfMessageBox.Show("Укажите название профиля.", "WyT-VPN", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         DialogResult = true;

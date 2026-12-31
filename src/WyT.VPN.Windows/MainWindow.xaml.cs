@@ -4,10 +4,13 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
-using Microsoft.Win32;
 using WyT.VPN.Windows.Models;
 using WyT.VPN.Windows.Services;
 using Forms = System.Windows.Forms;
+using WpfMessageBox = System.Windows.MessageBox;
+using WpfBrushes = System.Windows.Media.Brushes;
+using WpfColor = System.Windows.Media.Color;
+using WpfOpenFileDialog = Microsoft.Win32.OpenFileDialog;
 
 namespace WyT.VPN.Windows;
 
@@ -31,7 +34,6 @@ public partial class MainWindow : Window
         InitializeComponent();
         ProfilesList.ItemsSource = _profiles;
         ReloadProfiles();
-
         EngineStatus.Text = _controller.EngineAvailable
             ? "Движок AmneziaWG готов"
             : "Движок AmneziaWG не найден в папке bin\\engine";
@@ -61,8 +63,7 @@ public partial class MainWindow : Window
     private void ReloadProfiles(string? selectedName = null)
     {
         _profiles.Clear();
-        foreach (var profile in _profileStore.GetProfiles())
-            _profiles.Add(profile);
+        foreach (var profile in _profileStore.GetProfiles()) _profiles.Add(profile);
         ProfilesList.SelectedItem = _profiles.FirstOrDefault(p => p.Name == selectedName) ?? _profiles.FirstOrDefault();
         UpdateButton(TunnelState.Disconnected);
         _ = RefreshStatusAsync();
@@ -79,18 +80,18 @@ public partial class MainWindow : Window
             if (state == TunnelState.MissingEngine)
             {
                 ConnectionStatus.Text = "Движок не найден";
-                StatusDot.Fill = Brushes.IndianRed;
+                StatusDot.Fill = WpfBrushes.IndianRed;
                 ConnectionDetails.Text = "Проверьте bin\\engine";
             }
             else if (state == TunnelState.Connected)
             {
                 ConnectionStatus.Text = "Подключено";
-                StatusDot.Fill = Brushes.LimeGreen;
+                StatusDot.Fill = WpfBrushes.LimeGreen;
                 ConnectionDetails.Text = profile?.Name ?? "Активный профиль";
                 _sessionClock.Start();
                 var transfer = await _controller.GetTransferStatsAsync(profile!, CancellationToken.None);
                 var now = DateTime.UtcNow;
-                var elapsed = Math.Max(0.1, (now - _lastSample).TotalSeconds);
+                var elapsed = _lastSample == default ? 1 : Math.Max(0.1, (now - _lastSample).TotalSeconds);
                 DownloadSpeed.Text = "↓  " + FormatRate(Math.Max(0, transfer.Rx - _lastRx) / elapsed);
                 UploadSpeed.Text = "↑  " + FormatRate(Math.Max(0, transfer.Tx - _lastTx) / elapsed);
                 DownloadedTotal.Text = "Всего: " + FormatBytes(transfer.Rx);
@@ -101,7 +102,7 @@ public partial class MainWindow : Window
             else
             {
                 ConnectionStatus.Text = "Отключено";
-                StatusDot.Fill = new SolidColorBrush(Color.FromRgb(120, 136, 154));
+                StatusDot.Fill = new SolidColorBrush(WpfColor.FromRgb(120, 136, 154));
                 ConnectionDetails.Text = profile is null ? "Импортируйте профиль .conf" : profile.Name;
                 _sessionClock.Reset(); _lastRx = 0; _lastTx = 0; _lastSample = DateTime.UtcNow;
                 DownloadSpeed.Text = "↓  0 Б/с"; UploadSpeed.Text = "↑  0 Б/с";
@@ -114,7 +115,7 @@ public partial class MainWindow : Window
         {
             ConnectionStatus.Text = "Ошибка получения статуса";
             ConnectionDetails.Text = ex.Message;
-            StatusDot.Fill = Brushes.IndianRed;
+            StatusDot.Fill = WpfBrushes.IndianRed;
         }
         finally { _pollInProgress = false; }
     }
@@ -158,21 +159,21 @@ public partial class MainWindow : Window
         }
         catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
-            MessageBox.Show("Запрос прав администратора был отменён.", "WyT-VPN", MessageBoxButton.OK, MessageBoxImage.Information);
+            WpfMessageBox.Show("Запрос прав администратора был отменён.", "WyT-VPN", MessageBoxButton.OK, MessageBoxImage.Information);
         }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "WyT-VPN", MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception ex) { WpfMessageBox.Show(ex.Message, "WyT-VPN", MessageBoxButton.OK, MessageBoxImage.Error); }
         finally { _operationInProgress = false; await RefreshStatusAsync(); }
     }
 
     private void ImportProfile_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog { Filter = "Конфигурации AmneziaWG (*.conf)|*.conf", Multiselect = true, Title = "Импорт профиля AmneziaWG" };
+        var dialog = new WpfOpenFileDialog { Filter = "Конфигурации AmneziaWG (*.conf)|*.conf", Multiselect = true, Title = "Импорт профиля AmneziaWG" };
         if (dialog.ShowDialog(this) != true) return;
         string? lastImported = null;
         foreach (var file in dialog.FileNames)
         {
             try { lastImported = _profileStore.Import(file).Name; }
-            catch (Exception ex) { MessageBox.Show($"Не удалось импортировать {System.IO.Path.GetFileName(file)}:\n{ex.Message}", "WyT-VPN", MessageBoxButton.OK, MessageBoxImage.Warning); }
+            catch (Exception ex) { WpfMessageBox.Show($"Не удалось импортировать {System.IO.Path.GetFileName(file)}:\\n{ex.Message}", "WyT-VPN", MessageBoxButton.OK, MessageBoxImage.Warning); }
         }
         ReloadProfiles(lastImported);
     }
@@ -182,12 +183,8 @@ public partial class MainWindow : Window
         if (SelectedProfile is not { } profile) return;
         var editor = new ProfileEditorWindow(profile.Name, System.IO.File.ReadAllText(profile.ConfigPath)) { Owner = this };
         if (editor.ShowDialog() != true) return;
-        try
-        {
-            _profileStore.Update(profile, editor.ProfileName, editor.ConfigText);
-            ReloadProfiles(editor.ProfileName);
-        }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "WyT-VPN", MessageBoxButton.OK, MessageBoxImage.Error); }
+        try { _profileStore.Update(profile, editor.ProfileName, editor.ConfigText); ReloadProfiles(editor.ProfileName); }
+        catch (Exception ex) { WpfMessageBox.Show(ex.Message, "WyT-VPN", MessageBoxButton.OK, MessageBoxImage.Error); }
     }
 
     private async void DeleteProfile_Click(object sender, RoutedEventArgs e)
@@ -195,12 +192,12 @@ public partial class MainWindow : Window
         if (SelectedProfile is not { } profile) return;
         if (await _controller.GetStateAsync(profile) == TunnelState.Connected)
         {
-            MessageBox.Show("Сначала отключите активный профиль.", "WyT-VPN", MessageBoxButton.OK, MessageBoxImage.Information);
+            WpfMessageBox.Show("Сначала отключите активный профиль.", "WyT-VPN", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        if (MessageBox.Show($"Удалить профиль «{profile.Name}»?", "WyT-VPN", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (WpfMessageBox.Show($"Удалить профиль «{profile.Name}»?", "WyT-VPN", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         try { _profileStore.Delete(profile); ReloadProfiles(); }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "WyT-VPN", MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception ex) { WpfMessageBox.Show(ex.Message, "WyT-VPN", MessageBoxButton.OK, MessageBoxImage.Error); }
     }
 
     private void ProfilesList_SelectionChanged(object sender, SelectionChangedEventArgs e)
