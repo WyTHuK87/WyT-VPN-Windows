@@ -1,28 +1,44 @@
 # WyT-VPN for Windows
 
-Native Windows desktop client with a custom WPF interface and the official AmneziaWG Windows tunnel engine.
+Compact Windows desktop client with a custom WPF interface and the official AmneziaWG tunnel engine.
+
+## Interface
+
+The main window is intentionally compact (590 × 380) and contains only:
+- Import profile button for AmneziaWG `.conf` files.
+- A visible list of imported profiles.
+- One button that switches between connecting and disconnecting the selected profile.
+- Connection state.
+
+## Runtime layout
+
+The published portable package has one executable in its root. All supporting files are placed in `bin`:
+
+```
+WyT-VPN.exe
+bin/
+  engine/
+    amneziawg.exe
+    wintun.dll
+    AMNEZIAWG-LICENSE.txt
+    WINTUN-LICENSE.txt
+```
+
+The .NET application is published as a self-contained single-file executable. The official AmneziaWG engine and Wintun remain separate runtime files under `bin/engine`.
 
 ## Included
 
 - AmneziaWG only. No Mihomo engine and no separate standard WireGuard engine.
 - Official AmneziaWG Windows client binary, built from a pinned upstream revision in GitHub Actions.
-- Official Wintun runtime library bundled beside the engine.
+- Official Wintun runtime library.
 - Import and local management of `.conf` profiles.
-- Profile files stored in the current Windows user's Local AppData folder.
-- Real tunnel start/stop through the AmneziaWG Windows tunnel service.
-- Live tunnel service state, UAC elevation when required, and an application event log.
+- Profile files stored under the current Windows user's Local AppData folder.
+- Tunnel start/stop through the AmneziaWG Windows tunnel service.
+- Live tunnel service state and Windows UAC elevation when required.
 
 ## Build
 
-GitHub Actions builds the official AmneziaWG engine, restores the .NET project, publishes a self-contained Windows x64 application, and uploads it as the `WyT-VPN-Windows-x64` workflow artifact.
-
-For local development, the WPF project targets `.NET 10`. The AmneziaWG runtime files must be present in `src/WyT.VPN.Windows/engine/`:
-
-- `amneziawg.exe`
-- `wintun.dll`
-- `AMNEZIAWG-LICENSE.txt`
-
-The CI workflow downloads/builds these from the official AmneziaWG Windows project at a pinned commit.
+GitHub Actions builds the official AmneziaWG engine, restores the .NET project, publishes a self-contained single-file Windows x64 executable, verifies the expected folder layout, and uploads the package as the `WyT-VPN-Windows-x64` workflow artifact.
 
 ## Security notes
 
@@ -34,7 +50,4 @@ The CI workflow downloads/builds these from the official AmneziaWG Windows proje
 ## Upstream
 
 - AmneziaWG Windows client: https://github.com/amnezia-vpn/amneziawg-windows-client
-- AmneziaWG Windows tunnel library: https://github.com/amnezia-vpn/amneziawg-windows
 - Wintun: https://www.wintun.net/
-
-The upstream AmneziaWG Windows client and Wintun licenses are included with the engine files in the published application.
