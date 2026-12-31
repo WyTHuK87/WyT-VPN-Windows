@@ -6,10 +6,9 @@
         Background="{StaticResource BackgroundBrush}" Foreground="#E8EEF6">
     <Grid Margin="18">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="225"/>
+            <ColumnDefinition Width="225" MinWidth="170"/>
             <ColumnDefinition Width="5"/>
-            <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="*" MinWidth="300"/>
         </Grid.ColumnDefinitions>
 
         <!-- Full-height profile sidebar -->
